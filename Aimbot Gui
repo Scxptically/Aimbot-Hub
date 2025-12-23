@@ -1,0 +1,269 @@
+-- SERVICIOS
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+--------------------------------------------------
+-- CONFIG
+--------------------------------------------------
+local aimbotActivo = false
+local espActivo = false
+local rangoAimbot = 150
+local hotkey = Enum.KeyCode.Z
+local esperandoTecla = false
+
+local ROJO = Color3.fromRGB(40,0,0)
+local AZUL = Color3.fromRGB(0,30,60)
+
+--------------------------------------------------
+-- GUI
+--------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0,260,0,190)
+frame.Position = UDim2.new(0,20,0,200)
+frame.BackgroundColor3 = Color3.fromRGB(25,0,0)
+frame.BorderSizePixel = 0
+frame.Active = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,14)
+
+local stroke = Instance.new("UIStroke", frame)
+stroke.Thickness = 3
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,30)
+title.Position = UDim2.new(0,0,0,6)
+title.BackgroundTransparency = 1
+title.Text = "Sceptically GUI"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 17
+title.TextColor3 = Color3.new(1,1,1)
+
+--------------------------------------------------
+-- BOTONES
+--------------------------------------------------
+local function mkButton(text, y, color)
+	local b = Instance.new("TextButton", frame)
+	b.Size = UDim2.new(0,200,0,34)
+	b.Position = UDim2.new(0.5,-100,0,y)
+	b.Text = text
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 14
+	b.TextColor3 = Color3.new(1,1,1)
+	b.BackgroundColor3 = color
+	Instance.new("UICorner", b)
+	return b
+end
+
+local aimbotBtn = mkButton("AIMBOT: OFF", 40, Color3.fromRGB(150,0,0))
+local hotkeyBtn = mkButton("Hotkey", 80, ROJO)
+local espBtn    = mkButton("ESP: OFF", 120, ROJO)
+
+--------------------------------------------------
+-- CÍRCULO DE RANGO
+--------------------------------------------------
+local circle = Instance.new("Frame", gui)
+circle.Size = UDim2.new(0, rangoAimbot*2, 0, rangoAimbot*2)
+circle.AnchorPoint = Vector2.new(0.5,0.5)
+circle.Position = UDim2.new(0.5,0,0.5,0)
+circle.BackgroundTransparency = 1
+circle.Visible = false
+
+local circleStroke = Instance.new("UIStroke", circle)
+circleStroke.Thickness = 2
+Instance.new("UICorner", circle).CornerRadius = UDim.new(1,0)
+
+--------------------------------------------------
+-- FUNCIONES GUI
+--------------------------------------------------
+local function updateAimbotBtn()
+	if aimbotActivo then
+		aimbotBtn.Text = "AIMBOT: ON"
+		aimbotBtn.BackgroundColor3 = Color3.fromRGB(0,150,0)
+	else
+		aimbotBtn.Text = "AIMBOT: OFF"
+		aimbotBtn.BackgroundColor3 = Color3.fromRGB(150,0,0)
+	end
+end
+
+aimbotBtn.MouseButton1Click:Connect(function()
+	aimbotActivo = not aimbotActivo
+	updateAimbotBtn()
+end)
+
+hotkeyBtn.MouseButton1Click:Connect(function()
+	esperandoTecla = true
+	hotkeyBtn.Text = "Press a key..."
+	hotkeyBtn.BackgroundColor3 = AZUL
+end)
+
+espBtn.MouseButton1Click:Connect(function()
+	espActivo = not espActivo
+	if espActivo then
+		espBtn.Text = "ESP: ON"
+		espBtn.BackgroundColor3 = AZUL
+	else
+		espBtn.Text = "ESP: OFF"
+		espBtn.BackgroundColor3 = ROJO
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+
+	if esperandoTecla and input.KeyCode ~= Enum.KeyCode.Unknown then
+		hotkey = input.KeyCode
+		hotkeyBtn.Text = "Hotkey: "..hotkey.Name
+		hotkeyBtn.BackgroundColor3 = ROJO
+		esperandoTecla = false
+		return
+	end
+
+	if input.KeyCode == hotkey then
+		aimbotActivo = not aimbotActivo
+		updateAimbotBtn()
+	end
+end)
+
+--------------------------------------------------
+-- DRAG GUI
+--------------------------------------------------
+local dragging, dragStart, startPos
+frame.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = i.Position
+		startPos = frame.Position
+	end
+end)
+
+frame.InputChanged:Connect(function(i)
+	if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+		local d = i.Position - dragStart
+		frame.Position = UDim2.new(
+			startPos.X.Scale, startPos.X.Offset + d.X,
+			startPos.Y.Scale, startPos.Y.Offset + d.Y
+		)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = false
+	end
+end)
+
+--------------------------------------------------
+-- AIMBOT
+--------------------------------------------------
+local function getTarget()
+	local closest, dist = nil, rangoAimbot
+	local mousePos = UserInputService:GetMouseLocation()
+
+	for _,plr in pairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character and plr.Character:FindFirstChild("Head") then
+			local hum = plr.Character:FindFirstChild("Humanoid")
+			if hum and hum.Health > 0 then
+				local pos, vis = camera:WorldToViewportPoint(plr.Character.Head.Position)
+				if vis then
+					local d = (Vector2.new(pos.X,pos.Y) - mousePos).Magnitude
+					if d < dist then
+						dist = d
+						closest = plr.Character.Head
+					end
+				end
+			end
+		end
+	end
+	return closest
+end
+
+--------------------------------------------------
+-- ESP
+--------------------------------------------------
+local function applyESP(plr)
+	if plr == player then return end
+
+	local function setup(char)
+		if not espActivo then return end
+
+		local head = char:WaitForChild("Head")
+		local hum  = char:WaitForChild("Humanoid")
+
+		if char:FindFirstChild("ESP_HL") then char.ESP_HL:Destroy() end
+		if head:FindFirstChild("ESP_GUI") then head.ESP_GUI:Destroy() end
+
+		local hl = Instance.new("Highlight", char)
+		hl.Name = "ESP_HL"
+		hl.FillTransparency = 1
+		hl.OutlineColor = Color3.fromRGB(255,0,0)
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+		local bb = Instance.new("BillboardGui", head)
+		bb.Name = "ESP_GUI"
+		bb.Size = UDim2.new(4,0,1.3,0)
+		bb.StudsOffset = Vector3.new(0,3,0)
+		bb.AlwaysOnTop = true
+
+		local f = Instance.new("Frame", bb)
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.new(1,0,1,0)
+
+		local name = Instance.new("TextLabel", f)
+		name.Size = UDim2.new(1,0,0.4,0)
+		name.BackgroundTransparency = 1
+		name.Text = plr.Name
+		name.TextColor3 = Color3.new(1,1,1)
+		name.TextScaled = true
+		name.Font = Enum.Font.GothamBold
+
+		local bg = Instance.new("Frame", f)
+		bg.Position = UDim2.new(0,0,0.55,0)
+		bg.Size = UDim2.new(1,0,0.22,0)
+		bg.BackgroundColor3 = Color3.fromRGB(40,40,40)
+		Instance.new("UICorner", bg)
+
+		local bar = Instance.new("Frame", bg)
+		bar.BackgroundColor3 = Color3.fromRGB(0,255,0)
+		bar.Size = UDim2.new(1,0,1,0)
+		Instance.new("UICorner", bar)
+
+		hum.HealthChanged:Connect(function()
+			bar.Size = UDim2.new(math.clamp(hum.Health/hum.MaxHealth,0,1),0,1,0)
+		end)
+	end
+
+	if plr.Character then setup(plr.Character) end
+	plr.CharacterAdded:Connect(setup)
+end
+
+for _,p in pairs(Players:GetPlayers()) do
+	applyESP(p)
+end
+Players.PlayerAdded:Connect(applyESP)
+
+--------------------------------------------------
+-- LOOP PRINCIPAL
+--------------------------------------------------
+local hue = 0
+RunService.RenderStepped:Connect(function(dt)
+	hue = (hue + dt*0.4) % 1
+	local rainbow = Color3.fromHSV(hue,1,1)
+	stroke.Color = rainbow
+	circleStroke.Color = rainbow
+
+	circle.Visible = aimbotActivo
+
+	if aimbotActivo then
+		local t = getTarget()
+		if t then
+			camera.CFrame = CFrame.new(camera.CFrame.Position, t.Position)
+		end
+	end
+end)
